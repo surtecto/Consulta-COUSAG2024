@@ -5198,7 +5198,7 @@ if($("geo-b")){ if(navigator.geolocation){ $("geo-b").hidden=false; $("geo-b").o
 const ATLAS_URL="https://surtecto.github.io/atlas-mensuras-giles/";
 const SITE_URL="https://surtecto.github.io/Consulta-COUSAG2024/";
 let _cadP=null;
-function _cadExt(C){return new Promise(r=>{const s=document.createElement("script");s.src="cadena2.js?v="+Math.floor(Date.now()/36e5);s.onload=()=>{try{const E=window.CADENA_EXT;if(E&&!C._ext){const ix={};C.PL.forEach((x,k)=>ix[x.n]=k);E.PL.forEach(x=>{if(ix[x.n]==null){ix[x.n]=C.PL.length;C.PL.push(x);}});E.PP.forEach(([i,n,t])=>{const k=ix[n];if(k==null)return;const a=C.PP[String(i)]||(C.PP[String(i)]=[]);if(!a.some(z=>z[0]===k))a.push([k,t]);});C._ext=1;}}catch(e){}r(C);};s.onerror=()=>r(C);document.head.appendChild(s);});}
+function _cadExt(C){return new Promise(r=>{const s=document.createElement("script");s.src="cadena2.js?v="+Math.floor(Date.now()/36e5);s.onload=()=>{try{const E=window.CADENA_EXT;if(E&&!C._ext){const ix={};C.PL.forEach((x,k)=>ix[x.n]=k);E.PL.forEach(x=>{const k=ix[x.n];if(k==null){if(x.upd)return;ix[x.n]=C.PL.length;C.PL.push(x);}else{const y=C.PL[k];if(x.g){y.g=x.g;delete y.v;}}});E.PP.forEach(([i,n,t])=>{const k=ix[n];if(k==null)return;const a=C.PP[String(i)]||(C.PP[String(i)]=[]);if(!a.some(z=>z[0]===k))a.push([k,t]);});C._ext=1;}}catch(e){}r(C);};s.onerror=()=>r(C);document.head.appendChild(s);});}
 function loadCadena(){
   if(window.CADENA) return Promise.resolve(window.CADENA);
   if(_cadP) return _cadP;
