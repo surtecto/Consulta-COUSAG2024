@@ -454,6 +454,10 @@ dialog::backdrop{background:rgba(10,20,24,.45)}
           <option value="cloaca">Red cloacal</option>
           <option value="agua">Agua corriente</option>
         </optgroup>
+        <optgroup label="Antecedentes de mensura">
+          <option value="pl:mun">Planos de mensura municipales para ver</option>
+          <option value="pl:tot">Planos históricos para ver (municipales + Geodesia)</option>
+        </optgroup>
       </select>
       <select id="map-uso" class="pill" aria-label="Uso a mapear" hidden></select>
       <select id="map-base" class="pill" aria-label="Fondo del plano">
@@ -3984,6 +3988,7 @@ function styleFor(p){
   if(S.mode==="zona") fill=p.zi.col;
   else if(S.mode==="cloaca") fill=p.k?"#2E8B57":"#C8573F";
   else if(S.mode==="agua") fill=p.a?"#2F7FB5":"#C8573F";
+  else if(S.mode.startsWith("pl:")){ const b=plBin(p); fill=PLV.cols[b]; if(!b) op=Math.min(op,.25); else op=Math.max(op,.7); }
   else { const t=thematicStyle(p); if(t){ fill=t.fill; if(t.op!=null) op=Math.min(op,t.op); else op=Math.max(op,.55); } }
   if(S.zoneSel){ if(!zoneMatch(p)) op=Math.min(op,.05); else op=Math.max(op,.8); }
   const sat = S.base!=="none";
@@ -4642,7 +4647,30 @@ function thematicStyle(p){
   if(S.mode==="act") return colorAct(p);
   return null;
 }
+/* ---- planos de mensura disponibles por parcela ---- */
+const PLV={cols:["#B9BFBD","#F2D896","#E9A04F","#C8573F","#8E2F45","#4A1D3F"],
+  bins:{mun:[[1,1],[2,2],[3,3],[4,Infinity]],tot:[[1,1],[2,3],[4,5],[6,8],[9,Infinity]]},
+  tit:{mun:"Planos de mensura municipales con imagen (1945–2023)",tot:"Planos históricos con imagen: municipales 1945–2023 + mensuras de Geodesia 1825–1923"}};
+function plCount(p){
+  const C=window.CADENA; if(!C) return 0;
+  if(!S.plc){ S.plc={mun:new Map(),tot:new Map()};
+    S.parcels.forEach(q=>{ const m=(C.PP[String(q.i)]||[]).filter(([k])=>C.PL[k]&&C.PL[k].g).length;
+      const h=C.H[q.i]; const g=h&&h[0]?h[0].filter(([j])=>C.M[j]&&C.M[j][0]!=null).length:0;
+      if(m) S.plc.mun.set(q.i,m); if(m+g) S.plc.tot.set(q.i,m+g); }); }
+  return S.plc[S.mode.slice(3)].get(p.i)||0;
+}
+function plBin(p){ const n=plCount(p); if(!n) return 0; const B=PLV.bins[S.mode.slice(3)]; return 1+B.findIndex(([a,z])=>n>=a&&n<=z); }
+function plLegend(){
+  const k=S.mode.slice(3), B=PLV.bins[k], cnt=new Array(B.length+1).fill(0);
+  S.parcels.forEach(p=>cnt[plBin(p)]++);
+  const lab=([a,z])=>z===Infinity?`${a} o más planos`:a===z?`${a} plano${a>1?"s":""}`:`${a} a ${z} planos`;
+  let rows=B.map((b,i)=>`<div><span class="sw" style="background:${PLV.cols[i+1]}"></span><span>${lab(b)}</span><span class="n">${cnt[i+1].toLocaleString("es-AR")}</span></div>`).join("");
+  rows+=`<div><span class="sw" style="background:${PLV.cols[0]}"></span><span>Sin plano vinculado</span><span class="n">${cnt[0].toLocaleString("es-AR")}</span></div>`;
+  const con=S.parcels.length-cnt[0];
+  return `<div class="eyebrow">${esc(PLV.tit[k])}</div><div class="ramp">${rows}</div><span class="hint">${con.toLocaleString("es-AR")} parcelas (${Math.round(con*100/S.parcels.length)} %) tienen al menos un plano para ver. Tocá una parcela y abrí «Cadena de mensuras».${k==="mun"?" Las subdivisiones posteriores a 2018 se cuentan en la parcela de origen.":" Una mensura de Geodesia suele abarcar muchas parcelas actuales."}</span>`;
+}
 function thematicLegend(){
+  if(S.mode.startsWith("pl:")) return window.CADENA?plLegend():`<div class="eyebrow">Planos de mensura</div><span class="hint">Cargando la cadena de mensuras…</span>`;
   if(S.mode.startsWith("ind:")){
     const sc=S.scale, I=IND[sc.key]; let rows="";
     if(sc.type==="bins"){ const b=sc.bins; for(let i=0;i<=b.length;i++){ const a=i?b[i-1]:null, z=i<b.length?b[i]:null; const n=S.parcels.filter(p=>{const f=fOf(p); const v=I.get(p,f||{}); return v!=null && (a==null||v>=a) && (z==null||v<z);}).length; rows+=`<div><span class="sw" style="background:${sc.cols[i]}"></span><span>${I.fmtBin(a,z)}</span><span class="n">${n.toLocaleString("es-AR")}</span></div>`; } }
@@ -4660,6 +4688,7 @@ function thematicLegend(){
 }
 function setMode(m){
   S.mode=m; $("map-mode").value=m;
+  if(m.startsWith("pl:") && !window.CADENA){ loadCadena().then(()=>{ if(S.mode===m) restyle(); }).catch(()=>toast("No se pudo cargar la cadena de mensuras.")); }
   $("map-uso").hidden = m!=="uso";
   if(m.startsWith("ind:")) S.scale=buildScale(m.slice(4));
   restyle();
@@ -5223,10 +5252,10 @@ function cadenaHTML(p){
   const item=(yr,title,body,extra)=>`<li class="cad-i"><span class="cad-y">${yr||"s/f"}</span><div class="cad-b"><b>${title}</b>${body?`<div>${body}</div>`:""}${extra||""}</div></li>`;
   let h="";
   // Planos municipales
-  h+=`<li class="cad-g">Planos de mensura municipales · 1945–2013</li>`;
+  h+=`<li class="cad-g">Planos de mensura municipales · 1945–2023</li>`;
   if(D.pl.length) D.pl.forEach(x=>{ const L=CAD_LINK[x.t]||["",""];
     h+=item(x.y,`Plano ${esc(x.n)}${x.obj?` · ${esc(x.obj)}`:""}`,`Origen: ${x.or.map(esc).join(" · ")}${x.lug?` <span class="hint">(${esc(x.lug)})</span>`:""}${x.ref&&x.ref.length?`<br>Antecedente citado: plano ${x.ref.map(r=>{const g=cadG(r);return g?`<a href="https://drive.google.com/file/d/${g}/view" target="_blank" rel="noopener">${esc(r)}</a>`:`${esc(r)} <span class="hint">(sin imagen disponible)</span>`}).join(", ")}`:""}`,`<span class="cad-t ${x.t}" title="${esc(L[1])}">${esc(L[0])}</span>${x.c==="baja"?` <span class="cad-t p" title="El rótulo del plano se leyó con dificultad.">lectura dudosa</span>`:""}${x.g?`<span class="cad-l"><a href="https://drive.google.com/file/d/${x.g}/view" target="_blank" rel="noopener">Ver plano de mensura</a> <span class="hint">(se abre en el visor; desde ahí se puede descargar)</span></span>`:`<span class="cad-l hint">${x.v?"Plano digital vectorial: imagen en preparación.":"Imagen del plano no disponible."} Consultar en la Dirección de Planeamiento y Obras Particulares.</span>`}`); });
-  else h+=`<li class="cad-e">No se encontró un plano del archivo municipal (1945–2013) vinculado a esta parcela. Puede haberse formado antes de 1945, en un plano sin nomenclatura legible o en uno que no está en el archivo.</li>`;
+  else h+=`<li class="cad-e">No se encontró un plano del archivo municipal (1945–2023) vinculado a esta parcela. Puede haberse formado antes de 1945, en un plano sin nomenclatura legible o en uno que no está en el archivo.</li>`;
   // 1884 / 1874
   if(D.u) h+=`<li class="cad-g">Planta urbana del pueblo · 1884</li>`+item(1884,`Solar de ${esc(D.u.d[0]||"propietario sin dato")}`,`Ocupación: ${esc((D.u.d[1]||"sin dato").toLowerCase())}${D.u.d[2]?` · ${fmt(D.u.d[2],0)} m²`:""}${D.u.pc<90?` <span class="hint">(cubre el ${D.u.pc} % de la parcela actual)</span>`:""}`);
   if(D.r) h+=`<li class="cad-g">Registro gráfico · c. 1874</li>`+item(1874,`Parcela del registro gráfico`,`${D.r.d[3]?fmt(D.r.d[3],1)+" ha":""}${D.r.pc<90?` <span class="hint">(cubre el ${D.r.pc} % de la parcela actual)</span>`:""}`);
@@ -5238,7 +5267,7 @@ function cadenaHTML(p){
         n!=null?`<span class="cad-l"><a href="${A}#m${n}" target="_blank" rel="noopener">Ver en el Atlas</a> · <a href="${A}#c${n}" target="_blank" rel="noopener">Carátula y plano</a>${fi?` · <a href="${A}archivo.html#f${n}" target="_blank" rel="noopener">Ficha transcripta</a>`:""}</span>`:""); });
   }
   return `<ol class="cad">${h}</ol>
-  <span class="hint">Las mensuras históricas se vinculan por superposición con los polígonos georreferenciados del <a href="${A}" target="_blank" rel="noopener">Atlas de Mensuras de Giles</a>: pueden tener corrimientos de varios metros y una parcela puede quedar en el borde de dos mensuras. Los planos municipales se vinculan por la nomenclatura y la partida de origen escritas en cada plano. Los planos de 1945–2013 contienen datos personales: se muestran de a uno, solo para la parcela consultada.</span>`;
+  <span class="hint">Las mensuras históricas se vinculan por superposición con los polígonos georreferenciados del <a href="${A}" target="_blank" rel="noopener">Atlas de Mensuras de Giles</a>: pueden tener corrimientos de varios metros y una parcela puede quedar en el borde de dos mensuras. Los planos municipales se vinculan por la nomenclatura y la partida de origen escritas en cada plano. Los planos de 1945–2023 contienen datos personales: se muestran de a uno, solo para la parcela consultada.</span>`;
 }
 function planchetaHTML(p){
   const D=cadenaData(p); if(!D||!D.pch.length) return `<span class="hint">No hay plancheta catastral cargada para esta ubicación.</span>`;
@@ -5265,7 +5294,7 @@ function cadenaInformeHTML(p){
   D.mens.forEach(({m,pc})=>{ t+=row(m[1],`Carpeta ${m[0]??"s/n"} del Archivo Histórico de Geodesia${m[2]?" · "+esc(m[2]):""}`,`${m[3]?"Agrimensor: "+esc(m[3])+". ":""}${pc>=90?"Comprende toda la parcela.":`Comprende el ${pc} % de la parcela.`}`); });
   const pc=D.pch.map(x=>`<figure><img src="${SITE_URL}planchetas/${x.id}.png" alt="Plancheta"><figcaption>Plancheta catastral ${esc(x.t)}${x.a?" ("+esc(x.a)+")":""}${x.pl&&x.pl.length?". Planos anotados: "+x.pl.map(esc).join(", "):""}</figcaption></figure>`).join("");
   if(!t&&!pc) return "";
-  return `${pc}<table>${t}</table><p class="s">Mensuras históricas vinculadas por superposición con el Atlas de Mensuras de Giles (${ATLAS_URL}). Planos municipales (1945–2013) vinculados por nomenclatura y partida de origen leídas en cada plano.</p>`;
+  return `${pc}<table>${t}</table><p class="s">Mensuras históricas vinculadas por superposición con el Atlas de Mensuras de Giles (${ATLAS_URL}). Planos municipales (1945–2023) vinculados por nomenclatura y partida de origen leídas en cada plano.</p>`;
 }
 /* ============ Planos sin ubicar ============ */
 const PLX={ok:false,list:[],shown:0,zone:null};
