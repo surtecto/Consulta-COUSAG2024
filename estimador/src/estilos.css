@@ -331,3 +331,9 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .renglon.alc .con{font-size:.88rem;line-height:1.4}
 .renglon.alc .con b{color:#FFC08A}
 @media print{.alcance{background:none;border:1px solid #999;border-left:4px solid #999}.alcance b,.renglon.alc .con b{color:inherit}}
+
+/* Logo en el encabezado */
+.marca{display:flex;align-items:center;gap:12px;align-self:flex-start;margin:0 0 6px;padding:6px 16px 6px 6px;border-radius:15px;background:rgba(24,17,44,.66);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;font-size:1rem;line-height:1.15;font-weight:500}
+.marca img{flex:0 0 auto;width:46px;height:46px;border-radius:10px;box-shadow:0 0 0 1.5px rgba(255,255,255,.3),0 6px 16px -8px rgba(0,0,0,.7)}
+.marca b{display:block;font-size:1.32rem;font-weight:800;letter-spacing:-.01em}
+@media print{.marca{color:#000;background:none;padding:0}.marca img{box-shadow:none}}
