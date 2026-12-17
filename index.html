@@ -182,7 +182,7 @@ table.t th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:va
 .lg-x{position:sticky;top:0;align-self:flex-end;margin:-4px -4px -18px 0;border:0;background:var(--surface);color:var(--ink-2);font-size:16px;line-height:1;width:22px;height:22px;border-radius:3px;cursor:pointer;z-index:1}
 .lg-x:hover{background:var(--surface-2)}
 .zlab{background:transparent;border:0}
-.zlab span{display:inline-block;transform:translate(-50%,-50%);background:#fff;color:#B3121B;border:1.5px solid #D7261E;border-radius:3px;padding:0 4px;font:700 11px/16px var(--f-mono);white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.zlab span{display:inline-flex;align-items:center;justify-content:center;aspect-ratio:1;min-width:26px;box-sizing:border-box;transform:translate(-50%,-50%);background:rgba(255,255,255,.92);color:#B3121B;border:1.5px solid rgba(215,38,30,.8);border-radius:50%;padding:3px;font:700 9.5px/1 var(--f-mono);white-space:nowrap;letter-spacing:-.02em;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .zlhide .zlab{display:none}
 .legend button.lg{font-size:12px!important;padding:2px 3px!important}
 .app.nopanel{grid-template-columns:1fr}
@@ -4458,13 +4458,13 @@ function toggleZonas(){
   loadZonas().then(Z=>{ const sat=S.base!=="none";
     const items=[], labs=[];
     Z.f.forEach(([z,rr])=>{ const rings=rr.map(q=>{const o=[];let x=0,y=0;for(let k=0;k<q.length;k+=2){x+=q[k];y+=q[k+1];o.push([y/1e5,x/1e5]);}return o;});
-      items.push(L.polygon(rings,{renderer:S.rend,fill:false,color:"#D7261E",weight:2,opacity:.95,interactive:false}));
+      items.push(L.polygon(rings,{renderer:S.rend,fill:false,color:"#D7261E",weight:2,opacity:.5,interactive:false}));
       const big=rings.reduce((a,r)=>r.length>a.length?r:a,rings[0]);
       const mk=L.marker(zLabelPt(big),{icon:L.divIcon({className:"zlab",html:`<span>${esc(z==="R"?"Rural":z==="RFR"?"R-FR":z)}</span>`,iconSize:[0,0]}),interactive:false,keyboard:false});
-      mk._zb=L.latLngBounds(big); mk._zt=(z.length+1)*8; items.push(mk); labs.push(mk);
+      mk._zb=L.latLngBounds(big); mk._zt=Math.max(26,z.length*6.5+8); items.push(mk); labs.push(mk);
     });
     _zl=L.layerGroup(items);
-    const zlz=()=>{ const m=S.map; labs.forEach(mk=>{ const el=mk.getElement(); if(!el) return; const a=m.latLngToContainerPoint(mk._zb.getNorthWest()), b=m.latLngToContainerPoint(mk._zb.getSouthEast()); const w=Math.abs(b.x-a.x), h=Math.abs(b.y-a.y); el.style.display=(w>mk._zt+14&&h>22)?"":"none"; }); };
+    const zlz=()=>{ const m=S.map; labs.forEach(mk=>{ const el=mk.getElement(); if(!el) return; const a=m.latLngToContainerPoint(mk._zb.getNorthWest()), b=m.latLngToContainerPoint(mk._zb.getSouthEast()); const w=Math.abs(b.x-a.x), h=Math.abs(b.y-a.y); el.style.display=(w>mk._zt+10&&h>mk._zt+4)?"":"none"; }); };
     S.map.on("zoomend",zlz); _zl.on("add",()=>setTimeout(zlz,0)); setTimeout(zlz,0);
     if($("zl-tg").getAttribute("aria-pressed")==="true") _zl.addTo(S.map);
   }).catch(()=>toast("No se pudo cargar la capa de zonas."));
