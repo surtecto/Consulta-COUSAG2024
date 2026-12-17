@@ -181,6 +181,9 @@ table.t th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:va
 .legend.hide{display:none}
 .lg-x{position:sticky;top:0;align-self:flex-end;margin:-4px -4px -18px 0;border:0;background:var(--surface);color:var(--ink-2);font-size:16px;line-height:1;width:22px;height:22px;border-radius:3px;cursor:pointer;z-index:1}
 .lg-x:hover{background:var(--surface-2)}
+.zlab{background:transparent;border:0}
+.zlab span{display:inline-block;transform:translate(-50%,-50%);background:#fff;color:#B3121B;border:1.5px solid #D7261E;border-radius:3px;padding:0 4px;font:700 11px/16px var(--f-mono);white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.zlhide .zlab{display:none}
 .legend button.lg{font-size:12px!important;padding:2px 3px!important}
 .app.nopanel{grid-template-columns:1fr}
 .app.nopanel aside.panel{display:none}
@@ -4426,6 +4429,23 @@ $("map-mode").onchange=e=>setMode(e.target.value);
 $("map-base").onchange=e=>{ const k=e.target.value; S.opacity = k==="none"?.75:.4; $("map-op").value=Math.round(S.opacity*100); setBase(k); };
 $("map-op").oninput=e=>{ S.opacity=+e.target.value/100; clearTimeout(S._opT); S._opT=setTimeout(restyle,60); };
 $("lg-tg").onclick=()=>toggleLegend();
+/* ---- vista inicial: ciudad cabecera ---- */
+function fitCabecera(){
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,n=0;
+  S.parcels.forEach(p=>{ if(!/^(CA|R[1-4])$/.test(p.zi.fam)) return; p.rings.forEach(r=>r.forEach(pg=>pg.forEach(([y,x])=>{ if(y<y0)y0=y; if(y>y1)y1=y; if(x<x0)x0=x; if(x>x1)x1=x; n++; }))); });
+  if(n) S.map.fitBounds([[y0,x0],[y1,x1]],{paddingTopLeft:[20,70],paddingBottomRight:[matchMedia("(max-width:900px)").matches?20:250,20]});
+}
+/* punto interior para el rótulo (aprox. polo de inaccesibilidad) */
+function zLabelPt(ring){
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; ring.forEach(([y,x])=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);});
+  const inside=(x,y)=>{let c=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const [yi,xi]=ring[i],[yj,xj]=ring[j];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))c=!c;}return c;};
+  const ky=Math.cos(((y0+y1)/2)*Math.PI/180);
+  const dist=(x,y)=>{let m=1e9;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const [ay,ax]=ring[j],[by,bx]=ring[i];const px=(x-ax)*ky,py=y-ay,qx=(bx-ax)*ky,qy=by-ay;const L2=qx*qx+qy*qy;let t=L2?(px*qx+py*qy)/L2:0;t=Math.max(0,Math.min(1,t));const dx=px-t*qx,dy=py-t*qy;m=Math.min(m,dx*dx+dy*dy);}return m;};
+  let best=null,bd=-1,N=14,cx=(x0+x1)/2,cy=(y0+y1)/2,wx=x1-x0,wy=y1-y0;
+  for(let it=0;it<3;it++){ for(let i=0;i<=N;i++)for(let j=0;j<=N;j++){const x=cx-wx/2+wx*i/N,y=cy-wy/2+wy*j/N; if(!inside(x,y))continue; const d=dist(x,y); if(d>bd){bd=d;best=[y,x];}}
+    if(!best) break; cy=best[0];cx=best[1];wx/=4;wy/=4; }
+  return best||[(y0+y1)/2,(x0+x1)/2];
+}
 /* ---- límites de zona (capa ZonificacionCOU 2024) ---- */
 let _zl=null,_zlP=null;
 function loadZonas(){ if(window.ZONAS_COU) return Promise.resolve(window.ZONAS_COU); if(_zlP) return _zlP;
@@ -4436,7 +4456,16 @@ function toggleZonas(){
   if(!on){ if(_zl){_zl.remove();} return; }
   if(_zl){ _zl.addTo(S.map); return; }
   loadZonas().then(Z=>{ const sat=S.base!=="none";
-    _zl=L.layerGroup(Z.f.map(([z,rr])=>L.polygon(rr.map(q=>{const o=[];let x=0,y=0;for(let k=0;k<q.length;k+=2){x+=q[k];y+=q[k+1];o.push([y/1e5,x/1e5]);}return o;}),{renderer:S.rend,fill:false,color:sat?"#FFFFFF":"#18262B",weight:1.6,opacity:.9,dashArray:"5 4",interactive:false})));
+    const items=[], labs=[];
+    Z.f.forEach(([z,rr])=>{ const rings=rr.map(q=>{const o=[];let x=0,y=0;for(let k=0;k<q.length;k+=2){x+=q[k];y+=q[k+1];o.push([y/1e5,x/1e5]);}return o;});
+      items.push(L.polygon(rings,{renderer:S.rend,fill:false,color:"#D7261E",weight:2,opacity:.95,interactive:false}));
+      const big=rings.reduce((a,r)=>r.length>a.length?r:a,rings[0]);
+      const mk=L.marker(zLabelPt(big),{icon:L.divIcon({className:"zlab",html:`<span>${esc(z==="R"?"Rural":z==="RFR"?"R-FR":z)}</span>`,iconSize:[0,0]}),interactive:false,keyboard:false});
+      mk._zb=L.latLngBounds(big); mk._zt=(z.length+1)*8; items.push(mk); labs.push(mk);
+    });
+    _zl=L.layerGroup(items);
+    const zlz=()=>{ const m=S.map; labs.forEach(mk=>{ const el=mk.getElement(); if(!el) return; const a=m.latLngToContainerPoint(mk._zb.getNorthWest()), b=m.latLngToContainerPoint(mk._zb.getSouthEast()); const w=Math.abs(b.x-a.x), h=Math.abs(b.y-a.y); el.style.display=(w>mk._zt+14&&h>22)?"":"none"; }); };
+    S.map.on("zoomend",zlz); _zl.on("add",()=>setTimeout(zlz,0)); setTimeout(zlz,0);
     if($("zl-tg").getAttribute("aria-pressed")==="true") _zl.addTo(S.map);
   }).catch(()=>toast("No se pudo cargar la capa de zonas."));
 }
@@ -4464,9 +4493,8 @@ try{ const mq=matchMedia("(prefers-color-scheme: dark)"); mq.addEventListener&&m
     if(window.L) initMap(); else { $("loading").textContent="No se pudo cargar la librería del plano. La búsqueda funciona igual."; }
     renderLegend(); fillZonaSelect(); if(window.matchMedia("(max-width:900px)").matches) toggleLegend(false);
     S._booting=true;
-    const start=(S.byPart.get(6510)||[])[0]||S.parcels.find(p=>p.z==="CA")||S.parcels[0];
-    $("in-part").value=String(start.p||"");
-    selectParcel(start,true);
+    $("informe").innerHTML=`<section class="sec"><div class="eyebrow">Parcela consultada</div><p class="prose muted" style="margin:0">Ninguna parcela seleccionada. Buscala por partida o nomenclatura, o tocala en el plano para ver su zona, indicadores y usos.</p></section>`;
+    if(S.map){ fitCabecera(); toggleZonas(); }
     S._booting=false;
     if(typeof applyHash==="function") applyHash();
   }catch(err){ $("loading").textContent=err.message; }
