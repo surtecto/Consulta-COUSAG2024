@@ -182,7 +182,7 @@ table.t th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:va
 .lg-x{position:sticky;top:0;align-self:flex-end;margin:-4px -4px -18px 0;border:0;background:var(--surface);color:var(--ink-2);font-size:16px;line-height:1;width:22px;height:22px;border-radius:3px;cursor:pointer;z-index:1}
 .lg-x:hover{background:var(--surface-2)}
 .zlab{background:transparent;border:0}
-.zlab span{display:inline-flex;align-items:center;justify-content:center;aspect-ratio:1;min-width:26px;box-sizing:border-box;transform:translate(-50%,-50%);background:rgba(255,255,255,.92);color:#B3121B;border:1.5px solid rgba(215,38,30,.8);border-radius:50%;padding:3px;font:700 9.5px/1 var(--f-mono);white-space:nowrap;letter-spacing:-.02em;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.zlab span{display:inline-flex;align-items:center;justify-content:center;aspect-ratio:1;min-width:22px;box-sizing:border-box;transform:translate(-50%,-50%);background:rgba(255,255,255,.92);color:#B3121B;border:1.5px solid rgba(215,38,30,.8);border-radius:50%;padding:2px;font:700 8px/1 var(--f-mono);white-space:nowrap;letter-spacing:-.02em;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .zlhide .zlab{display:none}
 .legend button.lg{font-size:12px!important;padding:2px 3px!important}
 .app.nopanel{grid-template-columns:1fr}
@@ -4447,26 +4447,36 @@ function zLabelPt(ring){
   return best||[(y0+y1)/2,(x0+x1)/2];
 }
 /* ---- límites de zona (capa ZonificacionCOU 2024) ---- */
-let _zl=null,_zlP=null;
+let _zl=null,_al=null,_zlP=null,zlSync=()=>{}; const ZL_AREAS=13;
 function loadZonas(){ if(window.ZONAS_COU) return Promise.resolve(window.ZONAS_COU); if(_zlP) return _zlP;
   _zlP=new Promise((ok,ko)=>{const s=document.createElement("script");s.src="zonas.js?v=20261217";s.onload=()=>window.ZONAS_COU?ok(window.ZONAS_COU):ko();s.onerror=()=>{_zlP=null;ko();};document.head.appendChild(s);}); return _zlP; }
 function toggleZonas(){
   const on=$("zl-tg").getAttribute("aria-pressed")!=="true";
   $("zl-tg").setAttribute("aria-pressed",on);
-  if(!on){ if(_zl){_zl.remove();} return; }
-  if(_zl){ _zl.addTo(S.map); return; }
-  loadZonas().then(Z=>{ const sat=S.base!=="none";
+  if(_zl){ zlSync(); return; }
+  if(!on) return;
+  const dec=rr=>rr.map(q=>{const o=[];let x=0,y=0;for(let k=0;k<q.length;k+=2){x+=q[k];y+=q[k+1];o.push([y/1e5,x/1e5]);}return o;});
+  const lab=(pt,t,ring,size)=>{ const mk=L.marker(pt,{icon:L.divIcon({className:"zlab",html:`<span>${esc(t)}</span>`,iconSize:[0,0]}),interactive:false,keyboard:false}); mk._zb=L.latLngBounds(ring); mk._zt=size; return mk; };
+  const loadA=()=>window.AREAS_COU?Promise.resolve(window.AREAS_COU):new Promise((ok,ko)=>{const s=document.createElement("script");s.src="areas.js?v=20261217";s.onload=()=>window.AREAS_COU?ok(window.AREAS_COU):ko();s.onerror=ko;document.head.appendChild(s);});
+  Promise.all([loadZonas(),loadA()]).then(([Z,A])=>{
     const items=[], labs=[];
-    Z.f.forEach(([z,rr])=>{ const rings=rr.map(q=>{const o=[];let x=0,y=0;for(let k=0;k<q.length;k+=2){x+=q[k];y+=q[k+1];o.push([y/1e5,x/1e5]);}return o;});
+    Z.f.forEach(([z,rr])=>{ const rings=dec(rr);
       items.push(L.polygon(rings,{renderer:S.rend,fill:false,color:"#D7261E",weight:2,opacity:.5,interactive:false}));
       const big=rings.reduce((a,r)=>r.length>a.length?r:a,rings[0]);
-      const mk=L.marker(zLabelPt(big),{icon:L.divIcon({className:"zlab",html:`<span>${esc(z==="R"?"Rural":z==="RFR"?"R-FR":z)}</span>`,iconSize:[0,0]}),interactive:false,keyboard:false});
-      mk._zb=L.latLngBounds(big); mk._zt=Math.max(26,z.length*6.5+8); items.push(mk); labs.push(mk);
+      const t=z==="R"?"Rural":z==="RFR"?"R-FR":z, mk=lab(zLabelPt(big),t,big,Math.max(22,t.length*5.5+7)); items.push(mk); labs.push(mk);
     });
-    _zl=L.layerGroup(items);
-    const zlz=()=>{ const m=S.map; labs.forEach(mk=>{ const el=mk.getElement(); if(!el) return; const a=m.latLngToContainerPoint(mk._zb.getNorthWest()), b=m.latLngToContainerPoint(mk._zb.getSouthEast()); const w=Math.abs(b.x-a.x), h=Math.abs(b.y-a.y); el.style.display=(w>mk._zt+10&&h>mk._zt+4)?"":"none"; }); };
-    S.map.on("zoomend",zlz); _zl.on("add",()=>setTimeout(zlz,0)); setTimeout(zlz,0);
-    if($("zl-tg").getAttribute("aria-pressed")==="true") _zl.addTo(S.map);
+    const aItems=[], aLabs=[];
+    A.f.forEach(([a,rr])=>{ const rings=dec(rr);
+      aItems.push(L.polygon(rings,{renderer:S.rend,fill:false,color:"#D7261E",weight:a==="U"?2.4:1.8,opacity:.6,dashArray:a==="U"?null:"6 5",interactive:false}));
+      const mk=lab(zLabelPt(rings[0]),a==="U"?"AU":"AC",rings[0],22); aItems.push(mk); aLabs.push(mk);
+    });
+    _zl=L.layerGroup(items); _al=L.layerGroup(aItems);
+    const fit=list=>{ const m=S.map; list.forEach(mk=>{ const el=mk.getElement(); if(!el) return; const a=m.latLngToContainerPoint(mk._zb.getNorthWest()), b=m.latLngToContainerPoint(mk._zb.getSouthEast()); const w=Math.abs(b.x-a.x), h=Math.abs(b.y-a.y); el.style.display=(w>mk._zt+10&&h>mk._zt+4)?"":"none"; }); };
+    zlSync=()=>{ const m=S.map, on=$("zl-tg").getAttribute("aria-pressed")==="true", far=m.getZoom()<ZL_AREAS;
+      if(on&&!far){ if(!m.hasLayer(_zl)) _zl.addTo(m); } else if(m.hasLayer(_zl)) _zl.remove();
+      if(on&&far){ if(!m.hasLayer(_al)) _al.addTo(m); } else if(m.hasLayer(_al)) _al.remove();
+      setTimeout(()=>{ fit(labs); fit(aLabs); },0); };
+    S.map.on("zoomend",()=>zlSync()); zlSync();
   }).catch(()=>toast("No se pudo cargar la capa de zonas."));
 }
 $("zl-tg").onclick=toggleZonas;
