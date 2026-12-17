@@ -466,6 +466,7 @@ dialog::backdrop{background:rgba(10,20,24,.45)}
         <option value="none">Sin fondo</option>
       </select>
       <label class="pill op"><span>Relleno</span><input type="range" id="map-op" min="0" max="100" value="40" aria-label="Opacidad de las parcelas"></label>
+      <button class="pill" id="zl-tg" type="button" aria-pressed="false" title="Mostrar los límites de zona del COU 2024">Límites de zonas</button>
       <button class="pill legend-toggle" id="lg-tg" type="button" aria-pressed="true">Referencias</button>
       <span class="pill" id="base-msg" hidden>El fondo no carga en esta vista. Usá el archivo HTML descargable para verlo.</span>
     </div>
@@ -508,6 +509,7 @@ dialog::backdrop{background:rgba(10,20,24,.45)}
   </form>
 </dialog>
 
+<script src="zonif2024.js?v=20261217"></script>
 <script src="parcelas.js" onerror="this.onerror=null;document.body.insertAdjacentHTML('beforeend','<div style=&quot;position:fixed;inset:auto 10px 10px;background:#A83A2F;color:#fff;padding:10px;font:14px system-ui;border-radius:6px;z-index:99999&quot;>No se encontró parcelas.js: subilo a la misma carpeta que index.html.</div>')"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
@@ -3894,7 +3896,7 @@ const FAM = {
  CM:{n:"Complementaria Mixta",a:"C",col:"#A7815F",d:"Destinada al asentamiento de actividades que, por el tipo, envergadura o magnitud del material que se manipula, no pueden localizarse en el área urbana."},
  CAgr:{n:"Complementaria Agropecuaria",a:"C",col:"#98C489",d:"Destinada a producción agropecuaria intensiva y/o extensiva asociada a una zona de periurbano."},
  CRA:{n:"Complementaria Residencial Agropecuaria",a:"C",col:"#C6D49B",d:"Destinada a la localización de la vivienda dentro de un entorno semirural, como espacio integrador del ambiente rural y el periurbano."},
- RU:{n:"Reserva Urbana",a:"C",col:"#D6BF9E",d:"La lindante con la planta urbana y prevista para sus futuros ensanches o ampliaciones. Objeto de estudio particularizado de la D.P. con aprobación del HCD (3.2.1.7)."},
+ RU:{n:"Reserva Urbana",a:"C",col:"#F2A9C4",d:"La lindante con la planta urbana y prevista para sus futuros ensanches o ampliaciones. Objeto de estudio particularizado de la D.P. con aprobación del HCD (3.2.1.7)."},
  PUN:{n:"Parque Urbano Natural",a:"C",col:"#2F8753",d:"Destinado al desarrollo de un parque lineal como reserva verde de uso activo para la población."},
  RUN:{n:"Reserva Urbana Natural",a:"C",col:"#236E43",d:"Destinado al desarrollo de una reserva de preservación ambiental y espacio de interpretación de paisaje."},
  SR:{n:"Servicio de Ruta",a:"C",col:"#5A8DB8",d:"Destinada a la localización de usos relacionados con los servicios a los automotores y a los viajeros."},
@@ -3970,6 +3972,8 @@ function nomText(n){
 /* ============ Carga de datos ============ */
 async function loadData(){
   const d = window.PARCELAS; S.data=d;
+  const ZF=window.ZONIF_2024; if(ZF){ const dup=new Set(); const seen=new Set(); d.parcelas.forEach(p=>{ if(seen.has(p.c)) dup.add(p.c); seen.add(p.c); });
+    d.parcelas.forEach((p,i)=>{ const k=dup.has(p.c)?"i"+i:p.c; if(ZF.z[k]) p.z=ZF.z[k]; const s2=ZF.z2[k]; if(s2){ p.z2=s2[0]; p.z2p=s2[1]; } }); }
   d.parcelas.forEach((p,i)=>{
     p.i=i; p.zi=zoneInfo(p.z);
     p.rings = p.g.map(pg=>pg.map(fl=>{const out=[];let x=0,y=0;for(let k=0;k<fl.length;k+=2){x+=fl[k];y+=fl[k+1];out.push([y/1e6,x/1e6]);}return out;}));
@@ -4014,7 +4018,7 @@ function setBase(k){
 function initMap(){
   const b=S.data.bbox;
   const map=L.map("map",{preferCanvas:true, zoomSnap:.25, minZoom:10, maxZoom:20, attributionControl:true});
-  map.attributionControl.setPrefix(false).addAttribution("Parcelario SAG 2024 · COU 2022–2024");
+  map.attributionControl.setPrefix(false).addAttribution("Parcelario SAG 2024 · Zonificación COU 2024");
   S.map=map;
   const rend=L.canvas({padding:.3, tolerance:3}); S.rend=rend;
   const tip=L.tooltip({direction:"top",offset:[0,-6],className:"ptip",opacity:1});
@@ -4140,6 +4144,7 @@ function calc(p,f){
 }
 function alertsFor(p,f,c){
   const A=[], zi=p.zi;
+  if(p.z2) A.push(["warn",`<b>Parcela en dos zonas.</b> Cerca del ${p.z2p} % de la superficie está dentro de <b>${esc(zoneInfo(p.z2).name)} (${esc(p.z2)})</b>, según la capa de zonificación del COU 2024. En los deslindes por distancia, los indicadores y usos de cada zona se aplican sólo a la porción afectada (5.1.4). Verificar en la Dirección de Planeamiento.`]);
   if(!p.k && (zi.area==="U"||zi.area==="C")) A.push(["warn",`<b>Sin red cloacal</b> según la base 2024. La vivienda multifamiliar exige conexión a red cloacal (1.3.1.1) y, mientras falten servicios esenciales, la densidad de la zona es potencial: rige el art. 37 del DL 8912/77 (4.2.2).`]);
   if(!p.a && zi.area==="U") A.push(["warn",`<b>Sin agua corriente</b> según la base 2024. La densidad fijada sólo puede alcanzarse al completarse los servicios (4.2.2).`]);
   if(f && c.sm){
@@ -4421,6 +4426,21 @@ $("map-mode").onchange=e=>setMode(e.target.value);
 $("map-base").onchange=e=>{ const k=e.target.value; S.opacity = k==="none"?.75:.4; $("map-op").value=Math.round(S.opacity*100); setBase(k); };
 $("map-op").oninput=e=>{ S.opacity=+e.target.value/100; clearTimeout(S._opT); S._opT=setTimeout(restyle,60); };
 $("lg-tg").onclick=()=>toggleLegend();
+/* ---- límites de zona (capa ZonificacionCOU 2024) ---- */
+let _zl=null,_zlP=null;
+function loadZonas(){ if(window.ZONAS_COU) return Promise.resolve(window.ZONAS_COU); if(_zlP) return _zlP;
+  _zlP=new Promise((ok,ko)=>{const s=document.createElement("script");s.src="zonas.js?v=20261217";s.onload=()=>window.ZONAS_COU?ok(window.ZONAS_COU):ko();s.onerror=()=>{_zlP=null;ko();};document.head.appendChild(s);}); return _zlP; }
+function toggleZonas(){
+  const on=$("zl-tg").getAttribute("aria-pressed")!=="true";
+  $("zl-tg").setAttribute("aria-pressed",on);
+  if(!on){ if(_zl){_zl.remove();} return; }
+  if(_zl){ _zl.addTo(S.map); return; }
+  loadZonas().then(Z=>{ const sat=S.base!=="none";
+    _zl=L.layerGroup(Z.f.map(([z,rr])=>L.polygon(rr.map(q=>{const o=[];let x=0,y=0;for(let k=0;k<q.length;k+=2){x+=q[k];y+=q[k+1];o.push([y/1e5,x/1e5]);}return o;}),{renderer:S.rend,fill:false,color:sat?"#FFFFFF":"#18262B",weight:1.6,opacity:.9,dashArray:"5 4",interactive:false})));
+    if($("zl-tg").getAttribute("aria-pressed")==="true") _zl.addTo(S.map);
+  }).catch(()=>toast("No se pudo cargar la capa de zonas."));
+}
+$("zl-tg").onclick=toggleZonas;
 function toggleLegend(v){ const el=$("legend"); const show = v==null ? el.classList.contains("hide") : v; el.classList.toggle("hide",!show); $("lg-tg").setAttribute("aria-pressed",show); }
 $("pn-tg").onclick=()=>{ const app=document.querySelector(".app"); const off=!app.classList.contains("nopanel"); app.classList.toggle("nopanel",off); $("pn-tg").setAttribute("aria-pressed",off); $("pn-tg").textContent=off?"◧ Mostrar panel":"◧ Ocultar panel"; setTimeout(()=>S.map&&S.map.invalidateSize(),60); };
 function zoneMatch(p){ const v=S.zoneSel; if(!v) return true; if(v.startsWith("fam:")) return p.zi.fam===v.slice(4); return p.z===v.slice(2); }
