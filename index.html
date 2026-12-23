@@ -5339,7 +5339,34 @@ function planchetaHTML(p){
   return D.pch.map(x=>`<figure class="pch"><a href="planchetas/${x.id}.png" target="_blank" rel="noopener" title="Abrir la plancheta completa"><img src="planchetas/${x.id}.png" alt="Plancheta ${esc(x.t)}" loading="lazy"></a>
     <figcaption><b>${esc(x.t||"Plancheta")}</b>${x.a?` · ${esc(x.a)}`:""}${x.pl&&x.pl.length?`<br><span class="hint">Planos anotados: ${x.pl.map(esc).join(", ")}</span>`:""}<br><a href="planchetas/${x.id}.png" target="_blank" rel="noopener">Ver en tamaño completo</a> · <a href="planchetas/${x.id}.png" download="plancheta_${x.id}.png">Descargar</a></figcaption></figure>`).join("");
 }
+/* ---- propietarios históricos (S. N. García, 1986): lotes del libro vinculados por ubicación; propietarios.js ---- */
+let _propP=null;
+function loadPropietarios(){
+  if(window.PROPIETARIOS) return Promise.resolve(window.PROPIETARIOS);
+  if(_propP) return _propP;
+  _propP=new Promise((ok,ko)=>{ const s=document.createElement("script"); s.src="propietarios.js?v=20261223"; s.onload=()=>window.PROPIETARIOS?ok(window.PROPIETARIOS):ko(new Error("vacío")); s.onerror=()=>{_propP=null;ko(new Error("No se encontró propietarios.js"));}; document.head.appendChild(s); });
+  return _propP;
+}
+function propietariosHTML(p){
+  const D=window.PROPIETARIOS, X=D&&D.X[p.i]; if(!X) return "";
+  const G="https://surtecto.github.io/linea-historica-giles/textos/garcia-historia-hasta-1930/";
+  const m=D.M[D.L[X[0][0]][0]];
+  const XG=[]; X.forEach(([k,pc])=>{ const q=D.L[k], e=q[3].length&&XG.find(z=>JSON.stringify(D.L[z[0]][3])===JSON.stringify(q[3])); if(e){ e[1]=Math.min(100,e[1]+pc); e[2].push(q[1]); } else XG.push([k,pc,[q[1]]]); });
+  return `<div class="eyebrow">Propietarios históricos · 1825–1953</div>
+  <p class="hint" style="margin:0">Dueños que registra Secundino N. García en su <a href="${G}" target="_blank" rel="noopener">Historia de San Andrés de Giles</a> (1986) para el lugar de esta parcela, del más reciente al más antiguo.</p>
+  <ol class="cad">${XG.map(([k,pc,ns])=>{ const [,,f,c]=D.L[k];
+    return `<li class="cad-g">Manzana ${esc(m.k)} · parcela${ns.length>1?"s":""} ${esc(ns.join(" y "))} del libro</li>${XG.length>1?`<li class="cad-e">Ocupaba cerca del ${pc} % de la parcela actual.</li>`:""}`+
+      (c.length?c.map(([d,nm,nt])=>`<li class="cad-i"><span class="cad-y">${(d.match(/\d{4}$/)||["s/f"])[0]}</span><div class="cad-b"><b>${esc(nm)}</b>${/\//.test(d)||nt?`<div>${[/\//.test(d)?esc(d):"",esc(nt)].filter(Boolean).join(" · ")}</div>`:""}</div></li>`).join(""):`<li class="cad-e">El libro la dibuja en el croquis, pero no da sus dueños.</li>`)+
+      (f?`<li class="cad-e"><a href="${G}paginas/${String(f+5).padStart(3,"0")}.jpg" target="_blank" rel="noopener">Ver la página ${f} del libro</a></li>`:""); }).join("")}</ol>
+  ${m.n?`<span class="hint">${esc(m.n)}</span>`:""}
+  <span class="hint">Dato histórico, no registral: no acredita dominio ni reemplaza un informe del Registro de la Propiedad. El número de parcela del libro no siempre es el actual; se vinculan por ubicación, sobre los croquis del libro, y el límite entre lotes es aproximado. Los nombres van como están escritos. <a href="${ATLAS_URL}#propietarios" target="_blank" rel="noopener">Listado completo en el Atlas de Mensuras</a>.</span>`;
+}
+function renderPropietarios(p){
+  loadPropietarios().then(()=>{ if(S.sel!==p) return; const h=propietariosHTML(p), cad=$("cad-sec"); let b=$("prop-sec"); if(b) b.remove(); if(!h||!cad) return;
+    b=document.createElement("section"); b.className="sec"; b.id="prop-sec"; b.innerHTML=h; cad.parentNode.insertBefore(b,cad.nextSibling); }).catch(()=>{});
+}
 function renderCadena(p){
+  setTimeout(()=>renderPropietarios(p),0);
   const el=$("informe"); if(!el) return;
   let box=$("cad-sec");
   if(!box){ box=document.createElement("section"); box.className="sec"; box.id="cad-sec";
