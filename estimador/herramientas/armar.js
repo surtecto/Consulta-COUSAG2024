@@ -50,6 +50,7 @@ ${src("motor.js")}
 <script>
 ${src("ui.js")}
 </script>
+<script src="../firma.js" defer data-movil-dy="108px"></script>
 </body>
 </html>
 `;
